@@ -12,9 +12,6 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <style>
 :root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
@@ -953,7 +950,7 @@ function openSheet(kind,pre={}){
     scanFor=pre.item||null;scanType=pre.type||'in';const sf=scanFor&&S.items.find(i=>i._id===scanFor);const tw=scanType==='in'?'รับ':'เบิก';
     title=sf?`สแกน${tw} ${sf.name}`:`สแกนบาร์โค้ด${scanType==='in'?'รับเข้า':'เบิกออก'}`;sub=scanType==='in'?'ถัดไป':'ค้นหาบาร์โค้ด';
     h=`${S.items.length&&scanType==='in'?`<div><span class="hint" style="font-weight:500">1. เลือกรายการที่จะ${tw}</span><div class="pickgrid" id="fScanPick">${[...S.items].sort(byOrder).map(i=>`<button type="button" data-v="${i._id}" aria-pressed="${i._id===scanFor}">${esc(i.name)}</button>`).join('')}</div></div><span class="hint" style="font-weight:500">2. สแกนบาร์โค้ด</span>`:''}<button type="button" class="scanbig" id="fLive"><svg class="i" viewBox="0 0 24 24"><path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>เปิดกล้องสแกนบาร์โค้ด<small>เล็งแถบบาร์โค้ดให้อยู่ในกรอบ ระบบจะอ่านเอง ไม่ต้องกดถ่าย</small></button>
-    <label class="scanalt" for="fPhoto"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>ถ่ายรูปบาร์โค้ดแทน<input type="file" id="fPhoto" accept="image/*" capture="environment" hidden></label>
+    <label class="scanalt" for="fPhoto"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>ถ่ายรูปบาร์โค้ดแทน<input type="file" id="fPhoto" accept="image/*" capture="environment" hidden></label><div class="photobtns"><label class="btn sm ghost" for="fPhoto">📷 ถ่ายรูป</label><label class="btn sm ghost" for="fPhotoPick">🖼 เลือกรูปจากเครื่อง</label></div><input type="file" id="fPhotoPick" accept="image/*" hidden>
     <div class="scanmsg" id="scanMsg"></div>
     ${field('หรือยิงด้วยเครื่องสแกน / พิมพ์เลขใต้บาร์โค้ด',`<input id="fCode" inputmode="numeric" autocomplete="off" placeholder="เช่น 8850999220055">`)}`;
   }else if(kind==='move'){
@@ -1007,7 +1004,7 @@ function openSheet(kind,pre={}){
   if(kind==='insp')wireSeg('fRes',()=>{$('#fNoteWrap').hidden=segVal('fRes')==='ผ่าน'});
   if(kind==='scan'){
     $$('#fScanPick button').forEach(b=>b.onclick=()=>{scanFor=b.dataset.v;$$('#fScanPick button').forEach(x=>x.setAttribute('aria-pressed',x===b));const it=S.items.find(i=>i._id===scanFor);$('#shTitle').textContent=`สแกน${scanType==='in'?'รับ':'เบิก'} ${it.name}`});
-    $('#fPhoto').onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;$('#scanMsg').innerHTML='<span class="pill none">กำลังอ่านบาร์โค้ด…</span>';
+    $('#fPhotoPick').onchange=$('#fPhoto').onchange=async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;$('#scanMsg').innerHTML='<span class="pill none">กำลังอ่านบาร์โค้ด…</span>';
       try{const c=await decodeFile(f);if(c)handleCode(c);else $('#scanMsg').innerHTML='<span class="pill bad">อ่านบาร์โค้ดไม่ได้ ลองถ่ายใหม่ให้ใกล้และชัดขึ้น หรือพิมพ์เลขแทน</span>'}
       catch(err){$('#scanMsg').innerHTML='<span class="pill bad">อ่านรูปไม่ได้ ลองถ่ายใหม่ หรือพิมพ์เลขแทน</span>'}
       e.target.value=''};
@@ -1250,6 +1247,7 @@ async function syncNow(){
     SYNC_COLS.forEach(c=>{const s=JSON.stringify(d[c]||[]);if(s!==NET.sig[c]){NET.sig[c]=s;DB.load({[c]:Object.fromEntries(d[c]||[])});changed.push(c)}});
     const ss=JSON.stringify(j.settings||null);if(ss!==NET.sig.settings){NET.sig.settings=ss;DB.load({settings:j.settings?{main:j.settings}:{}});changed.push('settings')}
     if(j.sheetUrl){$('#btnSheet').href=j.sheetUrl;$('#btnSheet').hidden=false}
+    if(changed.length)lsSet('kw_sync',JSON.stringify({data:d,settings:j.settings||null}));
     NET.fails=0;setBanner('');
     if(!BE.ready){BE.ready=true;S.db=DB;DB.emit()}else changed.forEach(c=>DB.emit(c));
   }catch(e){
@@ -1279,7 +1277,9 @@ DB.doc('settings/main').onSnapshot(s=>{if(s.exists){const d=s.data();S.settings=
 if(BE.mode==='local'){
   setBanner('โหมดทดลอง: ยังไม่ได้ใส่ลิงก์ Apps Script ข้อมูลที่บันทึกจะอยู่ในเครื่องนี้เท่านั้น · <a href="https://github.com/piyanart502-dev/Kitchen#readme" target="_blank" rel="noopener">วิธีเชื่อม Google Sheets</a>');
 }else{
-  setBanner('กำลังเชื่อมต่อ Google Sheets…','info');syncNow();
+  /* แสดงข้อมูลล่าสุดที่เครื่องนี้จำไว้ทันที ระหว่างรอ Google Sheets (บันทึกได้เมื่อเชื่อมต่อเสร็จ) */
+  let cached=false;try{const c=JSON.parse(lsGet('kw_sync')||'null');if(c&&c.data){SYNC_COLS.forEach(k=>DB.load({[k]:Object.fromEntries(c.data[k]||[])}));if(c.settings)DB.load({settings:{main:c.settings}});DB.emit();cached=true}}catch(e){}
+  setBanner(cached?'กำลังอัปเดตข้อมูลล่าสุด…':'กำลังเชื่อมต่อ Google Sheets…','info');syncNow();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});
   addEventListener('online',()=>syncNow());
 }
