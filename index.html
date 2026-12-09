@@ -436,7 +436,7 @@ button.scanbig{width:100%;font:inherit;font-weight:600;font-size:17px}
       <button class="tile" data-go="grease"><span class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg></span><span class="lab">บ่อดักไขมัน สัปดาห์นี้</span><span class="val" id="tlGrease">–</span><span id="tlGreaseS"></span></button>
       <button class="tile" data-go="seas"><span class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M9 3h6v3l2 3v11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V9l2-3z"/><path d="M7 13h10"/></svg></span><span class="lab">สต๊อกเครื่องปรุง</span><span class="val" id="tlSeas">–</span><span id="tlSeasS"></span></button>
     </div>
-    <p class="hint" style="text-align:center;opacity:.7">เวอร์ชัน 9 ธ.ค. 69 · 16:10</p>
+    <p class="hint" style="text-align:center;opacity:.7">เวอร์ชัน <span id="appVer"></span></p>
   </main>
 
   <!-- TEMP -->
@@ -1269,6 +1269,18 @@ async function syncNow(){
   }finally{NET.syncing=false;syncSoon(next)}
 }
 
+/* ---------- อัปเดตตัวเอง: ถ้าบน GitHub มีเวอร์ชันใหม่กว่า ให้โหลดหน้าใหม่ทันที ไม่ต้องรอแคช ---------- */
+const APP_VERSION='2569-12-09.3';
+try{$('#appVer').textContent=APP_VERSION}catch(e){}
+function checkUpdate(){
+  if(location.protocol!=='https:')return;
+  fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{
+    const m=t.match(/const APP_VERSION='([^']+)'/);
+    if(m&&m[1]!==APP_VERSION){let n=0;try{n=+sessionStorage.getItem('kw_upd')||0}catch(e){}
+      if(n<2){try{sessionStorage.setItem('kw_upd',n+1)}catch(e){}{const q=new URLSearchParams(location.search);q.set('v',m[1]);location.replace(location.pathname+'?'+q+location.hash)}}}
+  }).catch(()=>{});
+}
+checkUpdate();document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
 /* ---------- แสดงข้อผิดพลาดบนจอ เพื่อส่งภาพหน้าจอให้ผู้ดูแลได้ ---------- */
 addEventListener('error',e=>{try{toast('ข้อผิดพลาด: '+(e.message||'ไม่ทราบสาเหตุ'))}catch(_){}});
 addEventListener('unhandledrejection',e=>{try{const r=e.reason;toast('ข้อผิดพลาด: '+(r&&r.message||r||'ไม่ทราบสาเหตุ'))}catch(_){}});
