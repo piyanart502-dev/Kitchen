@@ -436,6 +436,7 @@ button.scanbig{width:100%;font:inherit;font-weight:600;font-size:17px}
       <button class="tile" data-go="grease"><span class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg></span><span class="lab">บ่อดักไขมัน สัปดาห์นี้</span><span class="val" id="tlGrease">–</span><span id="tlGreaseS"></span></button>
       <button class="tile" data-go="seas"><span class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M9 3h6v3l2 3v11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V9l2-3z"/><path d="M7 13h10"/></svg></span><span class="lab">สต๊อกเครื่องปรุง</span><span class="val" id="tlSeas">–</span><span id="tlSeasS"></span></button>
     </div>
+    <p class="hint" style="text-align:center;opacity:.7">เวอร์ชัน 9 ธ.ค. 69 · 16:10</p>
   </main>
 
   <!-- TEMP -->
@@ -897,12 +898,15 @@ function renderSeas(){
     ${S.open===key?`<div class="more"><div class="acts"><button class="btn sm out" type="button" data-scanitem="out|${it._id}">▦ สแกนเบิก</button><button class="btn sm ghost" type="button" data-move="in|${it._id}">↓ รับเข้า</button><button class="btn sm out" type="button" data-move="out|${it._id}">↑ เบิกออก</button><button class="btn sm ghost" type="button" data-edititem="${it._id}">แก้ไข / นับสต๊อก</button></div>${mv.length?`<div class="mini">${mv.map(m=>`<span><span>${thDate(m.date)} · ${MOVE_T[m.type]} · ${esc(m.who)}</span><b class="num q${m.type}">${m.type==='in'?'+':m.type==='out'?'−':'='}${fmtQ(m.qty)}</b></span>`).join('')}</div>`:'<p class="hint">ยังไม่มีการรับ-เบิก</p>'}</div>`:''}</div>`}).join(''):`<div class="empty">${items.length?'ไม่พบรายการที่ค้นหา':'ยังไม่มีของในสต๊อก กด "รับเข้า" เพื่อเพิ่มเครื่องปรุงรายการแรก'}</div>`;
   const m=$('#sMonth').value;const rows=S.moves.filter(r=>!m||String(r.date||'').startsWith(m));
   $('#sMoves').innerHTML=rows.length?groupByDay(rows,r=>{const key='m'+r._id;return `<div class="item"><button class="main" data-key="${key}"><span class="lead q${r.type}">${r.type==='in'?'+':r.type==='out'?'−':'='}${fmtQ(r.qty)}<small>${esc(moveUnit(r))}</small></span><span class="mid"><b>${MOVE_T[r.type]} ${esc(r.item)}</b><span>${r.ref?esc(r.ref)+' · ':''}${esc(r.who)}</span></span><span class="dim num" style="font-size:12px">เหลือ ${fmtQ(r.balAfter)}</span></button>${S.open===key?`<div class="more">${r.note?`<p>หมายเหตุ: ${esc(r.note)}</p>`:''}<p class="hint">ลบรายการนี้แล้ว ยอดคงเหลือจะถูกคืนกลับให้อัตโนมัติ</p><div class="acts"><button class="btn sm danger" type="button" data-del="stock_moves" data-id="${esc(r._id)}">ลบรายการนี้</button></div></div>`:''}</div>`}):'<div class="empty">ยังไม่มีการรับ-เบิกในเดือนนี้</div>';
-  $$('#s-seas [data-move]').forEach(b=>b.onclick=()=>{const[t,id]=b.dataset.move.split('|');openSheet('move',{type:t,item:id})});
-  $$('[data-scanitem]').forEach(b=>b.onclick=()=>{const[t,id]=b.dataset.scanitem.split('|');openSheet('scan',{type:t,item:id})});
-  $$('[data-edititem]').forEach(b=>b.onclick=()=>openSheet('item',{item:b.dataset.edititem}));
 }
 $('#sSearch').oninput=()=>renderSeas();
-$$('[data-scan]').forEach(b=>b.onclick=()=>openSheet('scan',{type:b.dataset.scan}));
+/* ปุ่มในหน้าสต๊อก: ผูกครั้งเดียวที่ระดับหน้า กดได้เสมอแม้การวาดรายการจะสะดุด */
+document.addEventListener('click',e=>{
+  const mv=e.target.closest('#s-seas [data-move]');if(mv){const[t,id]=mv.dataset.move.split('|');openSheet('move',{type:t,item:id});return}
+  const si=e.target.closest('[data-scanitem]');if(si){const[t,id]=si.dataset.scanitem.split('|');openSheet('scan',{type:t,item:id});return}
+  const ei=e.target.closest('[data-edititem]');if(ei){openSheet('item',{item:ei.dataset.edititem});return}
+  const sc=e.target.closest('[data-scan]');if(sc){openSheet('scan',{type:sc.dataset.scan});return}
+});
 
 function renderBadges(){
   const today=dKey(now()),tT=S.temps.filter(r=>r.date===today);const ci=SLOTS.indexOf(curSlot());
@@ -911,7 +915,7 @@ function renderBadges(){
   {const cw=curWeek();const bad=[cw,addDays(cw,-7)].some(w=>{const r=weekRec(w)||{};return (today>=w&&!r.cleanBy)||(today>=inspDue(w)&&!r.inspBy)});$('#bGrease').hidden=!bad;}
   {const low=S.items.filter(isLow).length;$('#bSeas').hidden=!low;$('#bSeas').textContent=low;}
 }
-function renderAll(){renderBadges();({home:renderHome,temp:renderTemp,grease:renderGrease,seas:renderSeas})[S.screen]()}
+function renderAll(){try{renderBadges()}catch(e){console.error(e)}try{({home:renderHome,temp:renderTemp,grease:renderGrease,seas:renderSeas})[S.screen]()}catch(e){console.error(e);if(!renderAll.warned){renderAll.warned=1;toast('แสดงข้อมูลบางส่วนไม่ได้: '+(e&&e.message||e))}}}
 
 /* ---------- sheet forms ---------- */
 let sheetReport=null,sheetPhoto=null,scanFor=null,scanType='in',sheetKind=null,sheetWeek=null,sheetItem=null,sheetCode=null;
