@@ -565,7 +565,7 @@ const curSlot=()=>{const h=now().getHours();return h<12?'เช้า':h<17?'บ
 const SEAS_ITEMS=['น้ำปลา','ซีอิ๊วขาว','ซีอิ๊วดำ','ซอสหอยนางรม','น้ำมันพืช','น้ำตาลทราย','เกลือ','ผงปรุงรส','พริกไทย','น้ำส้มสายชู','ซอสมะเขือเทศ','ซอสพริก','กะปิ','กะทิ','แป้งมัน'];
 const MOVE_T={in:'รับ',out:'เบิก',adj:'ปรับยอด'};
 const fmtQ=q=>String(+(+q).toFixed(2));
-const byOrder=(a,b)=>((a.order??999)-(b.order??999))||a.name.localeCompare(b.name,'th');
+const byOrder=(a,b)=>((+a.order||999)-(+b.order||999))||String(a.name??'').localeCompare(String(b.name??''),'th');
 const isLow=it=>(+it.bal||0)<=(+it.min||0);
 const UNITS=['ขวด','กล่อง','แกลลอน','กก.','กรัม','ถุง','ลัง','ซอง','กระป๋อง','ลิตร','แพ็ค'];
 /* หน่วยที่หน่วยงานกำหนด: ถ้าในชีตยังเป็นหน่วยอื่น แอปจะแก้ให้อัตโนมัติ */
@@ -859,7 +859,8 @@ async function compressPhoto(file){
     let max=1000,q=.72,out='';
     for(let k=0;k<6;k++){const sc=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*sc);cv.height=Math.round(img.naturalHeight*sc);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);out=cv.toDataURL('image/jpeg',q);if(out.length<200000)return out;q-=.1;max=Math.round(max*.85)}
     return out.length<240000?out:null}}
-const itemByCode=c=>S.items.find(i=>(i.codes||[]).includes(c));
+const codesOf=i=>{const c=i&&i.codes;if(Array.isArray(c))return c.map(String);if(c==null||c==='')return [];try{const j=JSON.parse(c);if(Array.isArray(j))return j.map(String)}catch(e){}return String(c).split(/[,\s]+/).filter(Boolean)};
+const itemByCode=c=>S.items.find(i=>codesOf(i).includes(String(c)));
 function handleCode(code){code=String(code||'').replace(/\s+/g,'');if(!code){if(scanFor){const f=scanFor,t=scanType;closeSheet();openSheet('move',{type:t,item:f});return}toast('เลือกรายการ หรือสแกนบาร์โค้ดก่อน');return}
   const it=itemByCode(code),f=scanFor;closeSheet();
   if(f&&it&&it._id!==f)toast(`บาร์โค้ดนี้เป็นของ ${it.name}`);
@@ -921,6 +922,9 @@ function wireToggles(id){$$('#'+id+' button').forEach(b=>b.onclick=()=>b.setAttr
 const field=(lab,html)=>`<label class="f">${lab}${html}</label>`;
 
 function openSheet(kind,pre={}){
+  try{return openSheetInner(kind,pre)}catch(e){console.error(e);toast('เปิดหน้ากรอกไม่ได้: '+(e&&e.message||e));try{closeSheet()}catch(_){}}
+}
+function openSheetInner(kind,pre={}){
   sheetKind=kind;sheetCode=pre.code||null;const n=now(),d=dKey(n),t=tKey(n),W=esc(who());let h='',title='',sub='บันทึก';
   if(kind==='temp'){
     title='บันทึกอุณหภูมิ';sub='บันทึกอุณหภูมิ';const cab=pre.cab||S.settings.cabinets[0].id;
@@ -974,7 +978,7 @@ function openSheet(kind,pre={}){
     title='แก้ไขรายการ';sub='บันทึก';
     h=`${field('ชื่อเครื่องปรุง',`<input id="fName" value="${esc(it.name)}">`)}
     <div class="row2">${field('หน่วยนับ',`<select id="fUnit">${[...new Set([it.unit,...UNITS])].map(x=>`<option${x===it.unit?' selected':''}>${esc(x)}</option>`).join('')}</select>`)}${field('สต๊อกขั้นต่ำ',`<input type="number" id="fMin" inputmode="decimal" step="0.5" min="0" value="${+it.min||0}">`)}</div>
-    ${field('บาร์โค้ดของรายการนี้ (ถ้ามีหลายอัน คั่นด้วยจุลภาค)',`<input id="fCodes" inputmode="numeric" value="${esc((it.codes||[]).join(', '))}" placeholder="ยังไม่มีบาร์โค้ด">`)}
+    ${field('บาร์โค้ดของรายการนี้ (ถ้ามีหลายอัน คั่นด้วยจุลภาค)',`<input id="fCodes" inputmode="numeric" value="${esc(codesOf(it).join(', '))}" placeholder="ยังไม่มีบาร์โค้ด">`)}
     <div class="card"><b>นับสต๊อก</b><p class="hint">ยอดในระบบ ${fmtQ(it.bal||0)} ${esc(it.unit)} ถ้านับของจริงได้ไม่ตรง ให้ใส่จำนวนที่นับได้ ระบบจะบันทึกเป็นรายการ "ปรับยอด"</p>${field('จำนวนที่นับได้จริง',`<input type="number" id="fCount" inputmode="decimal" step="0.5" min="0" placeholder="เว้นว่างถ้าไม่ปรับ">`)}${field('ผู้นับ',`<input id="fWho" value="${W}">`)}</div>
     <button class="btn sm danger" type="button" data-del="stock_items" data-id="${esc(it._id)}" style="align-self:flex-start">ลบรายการนี้ออกจากสต๊อก</button>`;
   }else if(kind==='settings-temp'){
@@ -1099,7 +1103,7 @@ $('#shForm').onsubmit=async e=>{
       if(t==='out'&&q>bal+1e-9){toast(`เบิกเกินคงเหลือ (เหลือ ${fmtQ(bal)} ${unit})`);btn.disabled=false;return}
       const nb=Math.round((bal+(t==='in'?q:-q))*100)/100;
       await S.db.collection('stock_moves').add({date:val('fDate'),ts:val('fDate')+'T'+tKey(now()),type:t,itemId:ref.id,item:name,unit,qty:q,balAfter:nb,ref:t==='out'?val('fRef'):'',who:mwho,note:t==='in'?'':val('fNote'),createdAt:new Date().toISOString()});
-      const curCodes=(snap.data()?.codes)||[];
+      const curCodes=codesOf(snap.data());
       const addC=mcodes.filter(c=>!curCodes.includes(c));
       await ref.update(addC.length?{bal:nb,codes:[...curCodes,...addC]}:{bal:nb});
       ok=true;msg=t==='in'?`รับ${name}เข้า ${fmtQ(q)} ${unit}`:`เบิก${name} ${fmtQ(q)} ${unit} · เหลือ ${fmtQ(nb)}`;
@@ -1261,6 +1265,9 @@ async function syncNow(){
   }finally{NET.syncing=false;syncSoon(next)}
 }
 
+/* ---------- แสดงข้อผิดพลาดบนจอ เพื่อส่งภาพหน้าจอให้ผู้ดูแลได้ ---------- */
+addEventListener('error',e=>{try{toast('ข้อผิดพลาด: '+(e.message||'ไม่ทราบสาเหตุ'))}catch(_){}});
+addEventListener('unhandledrejection',e=>{try{const r=e.reason;toast('ข้อผิดพลาด: '+(r&&r.message||r||'ไม่ทราบสาเหตุ'))}catch(_){}});
 /* ---------- boot ---------- */
 const BE=USE_API?sheetBackend():localBackend();
 const DB=makeDb(BE);
