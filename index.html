@@ -1110,6 +1110,7 @@ $('#shForm').onsubmit=async e=>{
       const curCodes=codesOf(snap.data());
       const addC=mcodes.filter(c=>!curCodes.includes(c));
       await ref.update(addC.length?{bal:nb,codes:[...curCodes,...addC]}:{bal:nb});
+      try{const chk=await ref.get();const sb=+(chk.data()?.bal);if(chk.exists&&isFinite(sb)&&Math.abs(sb-nb)>1e-9){toast(`บันทึกรายการแล้ว แต่ยอดในชีตยังเป็น ${fmtQ(sb)} ${unit} (ควรเป็น ${fmtQ(nb)}) กรุณาแจ้งผู้ดูแล`);btn.disabled=false;closeSheet();return}}catch(e){}
       ok=true;msg=t==='in'?`รับ${name}เข้า ${fmtQ(q)} ${unit}`:`เบิก${name} ${fmtQ(q)} ${unit} · เหลือ ${fmtQ(nb)}`;
     }catch(e){toast(e&&e.code==='invalid_argument'?'บัญชีนี้ไม่มีสิทธิ์บันทึก':'บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง')}
   }else if(k==='item'){
@@ -1237,7 +1238,10 @@ async function api(op,body){
     return j;
   }
 }
-const NET={busy:0,seq:0,syncing:false,timer:0,sig:{},fails:0};
+const NET={busy:0,seq:0,syncing:false,timer:0,sig:{},fails:0,dups:''};
+/* ชีตอาจมีแถวรหัสซ้ำ (เช่น คัดลอกแถวในชีตเอง) — เซิร์ฟเวอร์แก้ยอดที่แถวแรกเสมอ จึงให้แอปแสดงแถวแรกด้วย */
+const firstWins=rows=>{const o={};(rows||[]).forEach(([id,d])=>{if(!(id in o))o[id]=d});return o};
+const dupNames=rows=>{const seen={},out=[];(rows||[]).forEach(([id,d])=>{if(seen[id]){if(!out.includes(seen[id]))out.push(seen[id])}else seen[id]=String((d&&d.name)||id)});return out};
 function sheetBackend(){
   return{mode:'sheets',ready:false,
     async get(c,id){const j=await api('get',{col:c,id});return{exists:!!j.exists,data:j.data||null}},
@@ -1252,11 +1256,12 @@ async function syncNow(){
     const j=await api('sync',{});
     if(seq!==NET.seq||NET.busy){next=1500;return}   // มีการบันทึกระหว่างโหลด รอรอบถัดไป
     const d=j.data||{},changed=[];
-    SYNC_COLS.forEach(c=>{const s=JSON.stringify(d[c]||[]);if(s!==NET.sig[c]){NET.sig[c]=s;DB.load({[c]:Object.fromEntries(d[c]||[])});changed.push(c)}});
+    SYNC_COLS.forEach(c=>{const s=JSON.stringify(d[c]||[]);if(s!==NET.sig[c]){NET.sig[c]=s;DB.load({[c]:firstWins(d[c])});changed.push(c)}});
     const ss=JSON.stringify(j.settings||null);if(ss!==NET.sig.settings){NET.sig.settings=ss;DB.load({settings:j.settings?{main:j.settings}:{}});changed.push('settings')}
     if(j.sheetUrl){$('#btnSheet').href=j.sheetUrl;$('#btnSheet').hidden=false}
     if(changed.length)lsSet('kw_sync',JSON.stringify({data:d,settings:j.settings||null}));
-    NET.fails=0;setBanner('');
+    NET.fails=0;NET.dups=dupNames(d.stock_items).join(', ');
+    setBanner(NET.dups?`พบเครื่องปรุงซ้ำในแท็บ StockItems ของชีต: ${esc(NET.dups)} · ให้ลบแถวที่ซ้ำออก เหลือแถวเดียว (ยอดจะถูกหักที่แถวบนสุด)`:'',NET.dups?'warn':undefined);
     if(!BE.ready){BE.ready=true;S.db=DB;DB.emit()}else changed.forEach(c=>DB.emit(c));
   }catch(e){
     NET.fails++;next=Math.min(60000,10000*NET.fails);
@@ -1270,7 +1275,7 @@ async function syncNow(){
 }
 
 /* ---------- อัปเดตตัวเอง: ถ้าบน GitHub มีเวอร์ชันใหม่กว่า ให้โหลดหน้าใหม่ทันที ไม่ต้องรอแคช ---------- */
-const APP_VERSION='2569-12-09.3';
+const APP_VERSION='2569-12-27.1';
 try{$('#appVer').textContent=APP_VERSION}catch(e){}
 function checkUpdate(){
   if(location.protocol!=='https:')return;
@@ -1303,7 +1308,7 @@ if(BE.mode==='local'){
   setBanner('โหมดทดลอง: ยังไม่ได้ใส่ลิงก์ Apps Script ข้อมูลที่บันทึกจะอยู่ในเครื่องนี้เท่านั้น · <a href="https://github.com/piyanart502-dev/Kitchen#readme" target="_blank" rel="noopener">วิธีเชื่อม Google Sheets</a>');
 }else{
   /* แสดงข้อมูลล่าสุดที่เครื่องนี้จำไว้ทันที ระหว่างรอ Google Sheets (บันทึกได้เมื่อเชื่อมต่อเสร็จ) */
-  let cached=false;try{const c=JSON.parse(lsGet('kw_sync')||'null');if(c&&c.data){SYNC_COLS.forEach(k=>DB.load({[k]:Object.fromEntries(c.data[k]||[])}));if(c.settings)DB.load({settings:{main:c.settings}});DB.emit();cached=true}}catch(e){}
+  let cached=false;try{const c=JSON.parse(lsGet('kw_sync')||'null');if(c&&c.data){SYNC_COLS.forEach(k=>DB.load({[k]:firstWins(c.data[k])}));if(c.settings)DB.load({settings:{main:c.settings}});DB.emit();cached=true}}catch(e){}
   setBanner(cached?'กำลังอัปเดตข้อมูลล่าสุด…':'กำลังเชื่อมต่อ Google Sheets…','info');syncNow();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});
   addEventListener('online',()=>syncNow());
